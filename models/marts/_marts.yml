@@ -1,0 +1,151 @@
+version: 2
+
+models:
+  - name: dim_accounts
+    description: >
+      The customer table with one row per account (a school or district). Shared by both
+      fact tables since everything ties back to an account.
+    columns:
+      - name: account_id
+        description: The account's ID. Primary key.
+        tests:
+          - unique
+          - not_null
+      - name: plan_tier
+        description: What plan they're on.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Starter', 'Professional', 'Enterprise', 'Unknown']
+      - name: mrr
+        description: >
+          What the account actually pays per month. This doesn't line up with total
+          product prices, not sure why .... Use this for account
+          revenue, product prices for product revenue.
+      - name: country
+      - name: signed_up_at
+        description: When they signed up.
+
+  - name: dim_users
+    description: >
+      The people who log in. One row per user, each belongs to one account. 
+    columns:
+      - name: user_id
+        description: The user's ID. Primary key.
+        tests:
+          - unique
+          - not_null
+      - name: account_id
+        description: Which account they belong to.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_accounts')
+                field: account_id
+      - name: role
+        description: Whether they're an admin, teacher, or staff.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['admin', 'teacher', 'staff', 'Unknown']
+      - name: email
+        description: Their email (lowercased). 
+      - name: joined_at
+        description: When the user was created.
+      - name: last_active_at
+        description: Last time they did anything.
+
+  - name: dim_products
+    description: >
+      The product catalogue, one row per module we sell. Links to subscriptions.
+    columns:
+      - name: product_id
+        description: The product's ID. Primary key.
+        tests:
+          - unique
+          - not_null
+      - name: category
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Core', 'Add-on', 'Growth', 'Unknown']
+      - name: product_name
+      - name: monthly_price
+        description: The product's list price
+
+  - name: fct_events
+    description: >
+      Every action anyone takes on the platform, one row per event. Grain is one event.
+    columns:
+      - name: event_id
+        description: The event's ID. Primary key (and the grain).
+        tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: Who did it.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+      - name: account_id
+        description: Which account it belongs to.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_accounts')
+                field: account_id
+      - name: event_type
+        description: What they did (login, submit_grade, etc).
+      - name: event_at
+        description: When it happened.
+
+  - name: fct_subscriptions
+    description: >
+      One row per subscription (an account paying for one product). Tracks the whole
+      lifecycle from start to when/if it cancels. Grain is one subscription.
+    columns:
+      - name: subscription_id
+        description: The subscription's ID. Primary key (and the grain).
+        tests:
+          - unique
+          - not_null
+      - name: account_id
+        description: Who's paying.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_accounts')
+                field: account_id
+      - name: product_id
+        description: What they're paying for.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: status
+        description: active, trial, or cancelled.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['active', 'trial', 'cancelled', 'Unknown']
+      - name: start_date
+        description: When the subscription started.
+      - name: end_date
+        description: When it ended (only filled in if they cancelled), otherwise it's null.
+      - name: subscription_monthly_price
+        description: The product's price stuck onto this subscription. It's on every row, even trials.
+      - name: recurring_revenue
+        description: >
+          The safe to add up rev column. It's the price if the sub is active, and 0
+          otherwise, so trials and cancelled ones don't get included revenue total. Sum
+          this one, not the raw price.
+      - name: is_churned
+        description: True if they cancelled.
