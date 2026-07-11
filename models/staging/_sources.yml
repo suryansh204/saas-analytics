@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    database: EDU_SAAS
+    schema: RAW
+    tables:
+      - name: accounts
+      - name: users
+      - name: events
+      - name: products
+      - name: subscriptions
